@@ -226,6 +226,169 @@ class DoliWPshop extends DolibarrApi
 		return $url;
 	}
 
+	/**
+	 * List the files of a product or service, like its "Linked files" tab.
+	 *
+	 * The core documents API only reads the ref folder (produit/<ref>/). When PRODUCT_USE_OLD_PATH_FOR_PHOTO is on,
+	 * Dolibarr stores the photos (new uploads included) in the old folder produit/<x>/<y>/<id>/photos/, so the core
+	 * API returns nothing. Priority: the ref folder first; the old folder only when the ref folder has no file.
+	 *
+	 * Each entry has the core documents API fields (name, filename, level1name, relativename, fullname, date, size,
+	 * content-type, position, cover) plus "source" (normal|old). Files are sorted like Dolibarr: position, then name.
+	 * An empty array when the product has no file.
+	 *
+	 * @param integer $doli_id Id of the product or service
+	 *
+	 * @return array
+	 *
+	 * @url GET /getProductFiles
+	 */
+	public function getProductFiles($doli_id) {
+		$this->fetchProductForFiles($doli_id);
+
+		$found = $this->findProductFiles();
+
+		// An empty list (not a 404): a 404 tells WPshop that this route does not exist (older doliwpshop).
+		return $found['files'];
+	}
+
+	/**
+	 * Download a file of a product or service, searched with the same priority as getProductFiles.
+	 *
+	 * Only the file name is accepted (no path): the file is looked for in the folders of this product only.
+	 * Same answer as the core documents/download route.
+	 *
+	 * @param integer $doli_id  Id of the product or service
+	 * @param string  $filename File name, as returned by getProductFiles
+	 *
+	 * @return array
+	 *
+	 * @url GET /downloadProductFile
+	 */
+	public function downloadProductFile($doli_id, $filename) {
+		$this->fetchProductForFiles($doli_id);
+
+		$filename = (string) $filename;
+		if ($filename === '' || $filename !== basename($filename) || strpos($filename, '..') !== false) {
+			throw new RestException(400, 'Bad value for parameter filename');
+		}
+
+		$found = $this->findProductFiles();
+		foreach ($found['files'] as $file) {
+			if ($file['name'] !== $filename) {
+				continue;
+			}
+
+			$fullpath = dol_osencode($file['fullname']);
+			if (!is_readable($fullpath)) {
+				break;
+			}
+
+			return array(
+				'filename'     => $file['name'],
+				'content-type' => dol_mimetype($file['name']),
+				'filesize'     => filesize($fullpath),
+				'content'      => base64_encode(file_get_contents($fullpath)),
+				'encoding'     => 'base64',
+				'source'       => $file['source'],
+			);
+		}
+
+		throw new RestException(404, 'File not found');
+	}
+
+	/**
+	 * Fetch the product or service and check the API user may read it.
+	 *
+	 * @param integer $doli_id Id of the product or service
+	 *
+	 * @return void
+	 */
+	private function fetchProductForFiles($doli_id) {
+		$result = $this->product->fetch((int) $doli_id);
+		if ($result <= 0) {
+			throw new RestException(404, 'Product not found');
+		}
+
+		$isservice = ((int) $this->product->type === Product::TYPE_SERVICE);
+		if (!DolibarrApiAccess::$user->hasRight($isservice ? 'service' : 'produit', 'lire')) {
+			throw new RestException(403);
+		}
+
+		if (!DolibarrApi::_checkAccessToResource('product', $this->product->id)) {
+			throw new RestException(401, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+	}
+
+	/**
+	 * Files of the fetched product: ref folder first, old photos folder only if the ref folder has none.
+	 *
+	 * @return array{source:string, files:array}
+	 */
+	private function findProductFiles() {
+		global $conf;
+
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+
+		$object = $this->product;
+		$entity = !empty($object->entity) ? $object->entity : $conf->entity;
+		$module = ((int) $object->type === Product::TYPE_SERVICE && isModEnabled('service')) ? 'service' : 'product';
+		$root   = $conf->$module->multidir_output[$entity];
+
+		// Same folders as product/document.php.
+		$dirs = array('normal' => $root.'/'.get_exdir(0, 0, 0, 1, $object, 'product'));
+		if (getDolGlobalInt('PRODUCT_USE_OLD_PATH_FOR_PHOTO')) {
+			$dirs['old'] = $root.'/'.substr(substr('000'.$object->id, -2), 1, 1).'/'.substr(substr('000'.$object->id, -2), 0, 1).'/'.$object->id.'/photos';
+		}
+
+		foreach ($dirs as $source => $dir) {
+			$files = dol_dir_list($dir, 'files', 0, '', '(\.meta|_preview.*\.png)$', 'name', SORT_ASC, 1);
+			if (!empty($files)) {
+				return array('source' => $source, 'files' => $this->completeProductFiles($files, $dir, $source));
+			}
+		}
+
+		return array('source' => '', 'files' => array());
+	}
+
+	/**
+	 * Add the core API fields and the Dolibarr position (read only from the ECM index), then sort by position.
+	 *
+	 * Files missing from the ECM index go last, like in Dolibarr. Nothing is written to the database.
+	 *
+	 * @param array  $files  Files from dol_dir_list
+	 * @param string $dir    Absolute folder
+	 * @param string $source normal|old
+	 *
+	 * @return array
+	 */
+	private function completeProductFiles($files, $dir, $source) {
+		$relativedir = trim(preg_replace('/^'.preg_quote(DOL_DATA_ROOT, '/').'/', '', $dir), '/\\');
+		$indexed     = array();
+		foreach (dol_dir_list_in_database($relativedir, '', null, 'name', SORT_ASC) as $line) {
+			$indexed[$line['name']] = $line;
+		}
+
+		foreach ($files as $key => $file) {
+			$line = isset($indexed[$file['name']]) ? $indexed[$file['name']] : null;
+
+			$files[$key]['filename']     = $file['name'];
+			$files[$key]['content-type'] = dol_mimetype($file['name']);
+			$files[$key]['position']     = ($line && $line['position'] !== '' && $line['position'] !== null) ? (int) $line['position'] : 999999;
+			$files[$key]['cover']        = $line ? (int) $line['cover'] : 0;
+			$files[$key]['source']       = $source;
+		}
+
+		usort($files, function ($a, $b) {
+			if ($a['position'] !== $b['position']) {
+				return $a['position'] < $b['position'] ? -1 : 1;
+			}
+			return strcmp($a['name'], $b['name']);
+		});
+
+		return $files;
+	}
+
 }
 
 
