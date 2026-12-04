@@ -235,6 +235,7 @@ class DoliWPshop extends DolibarrApi
 	 *
 	 * Each entry has the core documents API fields (name, filename, level1name, relativename, fullname, date, size,
 	 * content-type, position, cover) plus "source" (normal|old). Files are sorted like Dolibarr: position, then name.
+	 * An empty array when the product has no file.
 	 *
 	 * @param integer $doli_id Id of the product or service
 	 *
@@ -247,10 +248,7 @@ class DoliWPshop extends DolibarrApi
 
 		$found = $this->findProductFiles();
 
-		if (empty($found['files'])) {
-			throw new RestException(404, 'Product '.$this->product->id.' has no file');
-		}
-
+		// An empty list (not a 404): a 404 tells WPshop that this route does not exist (older doliwpshop).
 		return $found['files'];
 	}
 
