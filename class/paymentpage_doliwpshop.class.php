@@ -1,0 +1,862 @@
+<?php
+/* Copyright (C) 2026 Eoxia
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/**
+ * \file    htdocs/custom/doliwpshop/class/paymentpage_doliwpshop.class.php
+ * \ingroup doliwpshop
+ * \brief   Style of the Dolibarr public payment page, only for the payments of the WPshop shop
+ *
+ * The payment itself stays on the native Dolibarr pages (public/payment/newpayment.php, paymentok.php,
+ * paymentko.php). The payment URL given to WPshop carries suffix=wpshop, a native Dolibarr parameter kept up to
+ * the return pages. Only then does the module add its stylesheet, in memory for the request: the other payments
+ * of the Dolibarr platform keep the default page.
+ *
+ * Security rules:
+ * - CSS only, never JavaScript, on the payment pages;
+ * - the stylesheet is served by Dolibarr (css/payment.css.php), never by WordPress or another site: a compromised
+ *   shop cannot change the payment page;
+ * - every setting is validated (hexadecimal colors, bounded radius, fonts from a closed list), there is no free CSS
+ *   field (CSS can leak typed data through attribute selectors and url()).
+ */
+
+/**
+ * Class PaymentPageDoliWPshop
+ */
+class PaymentPageDoliWPshop
+{
+	/**
+	 * Value of the native "suffix" parameter that marks the payments of the shop
+	 */
+	const SUFFIX = 'wpshop';
+
+	/**
+	 * Hook context initialized by the three public payment pages
+	 */
+	const HOOK_CONTEXT = 'newpayment';
+
+	/**
+	 * Name of the logo file, stored with the company logos (the payment page only reads logos/thumbs/)
+	 */
+	const LOGO_BASENAME = 'doliwpshop_payment_logo';
+
+	/**
+	 * Largest logo file accepted, in bytes
+	 */
+	const LOGO_MAX_SIZE = 1048576;
+
+	/**
+	 * Logo formats accepted (no SVG: it may carry scripts)
+	 */
+	const LOGO_MIME_TYPES = array(
+		'image/png'  => 'png',
+		'image/jpeg' => 'jpg',
+		'image/webp' => 'webp',
+	);
+
+	/**
+	 * Longest name shown as creditor
+	 */
+	const CREDITOR_MAX_LENGTH = 100;
+
+	/**
+	 * @var bool True once the stylesheet was set for the current request
+	 */
+	private static $applied = false;
+
+	/**
+	 * Settings of the style: constant name, default value and type
+	 *
+	 * @return array<string, array{const: string, default: string, type: string}>
+	 */
+	public static function getSettingsDefinition(): array
+	{
+		return array(
+			'enabled'     => array('const' => 'DOLIWPSHOP_PAYMENT_STYLE_ENABLED', 'default' => '0', 'type' => 'bool'),
+			'primary'     => array('const' => 'DOLIWPSHOP_PAYMENT_COLOR_PRIMARY', 'default' => '#2563eb', 'type' => 'color'),
+			'button_text' => array('const' => 'DOLIWPSHOP_PAYMENT_COLOR_BUTTON_TEXT', 'default' => '#ffffff', 'type' => 'color'),
+			'background'  => array('const' => 'DOLIWPSHOP_PAYMENT_COLOR_BACKGROUND', 'default' => '#f5f6f8', 'type' => 'color'),
+			'text'        => array('const' => 'DOLIWPSHOP_PAYMENT_COLOR_TEXT', 'default' => '#1f2937', 'type' => 'color'),
+			'radius'      => array('const' => 'DOLIWPSHOP_PAYMENT_RADIUS', 'default' => '8', 'type' => 'radius'),
+			'font'        => array('const' => 'DOLIWPSHOP_PAYMENT_FONT', 'default' => 'system', 'type' => 'font'),
+		);
+	}
+
+	/**
+	 * Fonts that can be chosen: system font stacks only, nothing is loaded from another site
+	 *
+	 * @return array<string, array{label: string, stack: string}> Translation key of the label and CSS font stack
+	 */
+	public static function getFonts(): array
+	{
+		return array(
+			'system'  => array('label' => 'DoliWPshopPaymentFontSystem', 'stack' => 'system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif'),
+			'humanist' => array('label' => 'DoliWPshopPaymentFontHumanist', 'stack' => 'Seravek, "Gill Sans Nova", Ubuntu, Calibri, "DejaVu Sans", source-sans-pro, sans-serif'),
+			'geometric' => array('label' => 'DoliWPshopPaymentFontGeometric', 'stack' => 'Avenir, Montserrat, Corbel, "URW Gothic", source-sans-pro, sans-serif'),
+			'serif'   => array('label' => 'DoliWPshopPaymentFontSerif', 'stack' => 'Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif'),
+		);
+	}
+
+	/**
+	 * Validate one setting value
+	 *
+	 * @param  string $type  Type of the setting (bool, color, radius, font)
+	 * @param  mixed  $value Value to check
+	 * @return string|null   Normalized value, null when the value is not valid
+	 */
+	public static function sanitizeSetting(string $type, $value)
+	{
+		$value = is_scalar($value) ? trim((string) $value) : '';
+
+		switch ($type) {
+			case 'bool':
+				return in_array($value, array('1', 'on', 'true'), true) ? '1' : '0';
+			case 'color':
+				if (preg_match('/^#([0-9a-f]{3}|[0-9a-f]{6})$/i', $value)) {
+					if (strlen($value) === 4) {
+						$value = '#'.$value[1].$value[1].$value[2].$value[2].$value[3].$value[3];
+					}
+					return strtolower($value);
+				}
+				return null;
+			case 'radius':
+				if (preg_match('/^\d{1,2}$/', $value) && (int) $value <= 24) {
+					return (string) (int) $value;
+				}
+				return null;
+			case 'font':
+				return array_key_exists($value, self::getFonts()) ? $value : null;
+		}
+
+		return null;
+	}
+
+	/**
+	 * Current settings, validated (a stored value that is not valid gives the default value)
+	 *
+	 * @return array<string, string>
+	 */
+	public static function getSettings(): array
+	{
+		$settings = array();
+		foreach (self::getSettingsDefinition() as $key => $definition) {
+			$value = self::sanitizeSetting($definition['type'], getDolGlobalString($definition['const'], $definition['default']));
+			$settings[$key] = ($value === null) ? $definition['default'] : $value;
+		}
+
+		return $settings;
+	}
+
+	/**
+	 * Whether the shop style is turned on
+	 *
+	 * @return bool
+	 */
+	public static function isEnabled(): bool
+	{
+		return getDolGlobalString(self::getSettingsDefinition()['enabled']['const']) === '1';
+	}
+
+	/**
+	 * Whether the module is registered on the payment pages
+	 *
+	 * The hook contexts of a module are stored when it is activated: after an update that adds the newpayment
+	 * context, the module must be turned off and on again.
+	 *
+	 * @return bool
+	 */
+	public static function isHookActive(): bool
+	{
+		global $conf;
+
+		$hooks = isset($conf->modules_parts['hooks']['doliwpshop']) ? (array) $conf->modules_parts['hooks']['doliwpshop'] : array();
+
+		return in_array(self::HOOK_CONTEXT, $hooks, true) || in_array('all', $hooks, true);
+	}
+
+	/**
+	 * Add the shop parameter to a payment URL of Dolibarr, when the shop style is turned on
+	 *
+	 * Without the style, the URL is left unchanged: the payment page stays the default one.
+	 *
+	 * @param  string $url Payment URL given by getOnlinePaymentUrl()
+	 * @return string
+	 */
+	public static function addSuffixToUrl(string $url): string
+	{
+		if ($url === '' || !self::isEnabled()) {
+			return $url;
+		}
+
+		return $url.(strpos($url, '?') === false ? '?' : '&').'suffix='.self::SUFFIX;
+	}
+
+	/**
+	 * Whether the current request is a public payment page opened for the shop
+	 *
+	 * @return bool
+	 */
+	public static function isShopPaymentPage(): bool
+	{
+		global $hookmanager;
+
+		if (!is_object($hookmanager) || !in_array(self::HOOK_CONTEXT, (array) $hookmanager->contextarray, true)) {
+			return false;
+		}
+
+		return GETPOST('suffix', 'aZ09') === self::SUFFIX;
+	}
+
+	/**
+	 * Set the stylesheet of the payment page for the current request, when it is a payment of the shop
+	 *
+	 * Called when the hooks of the payment pages are loaded (initHooks), which happens before their header on the
+	 * three pages. The constant is only changed in memory: nothing is saved.
+	 *
+	 * @return void
+	 */
+	public static function applyOnPaymentPage()
+	{
+		global $conf;
+
+		if (self::$applied || !self::isShopPaymentPage() || !self::isEnabled()) {
+			return;
+		}
+		self::$applied = true;
+
+		$conf->global->ONLINE_PAYMENT_CSS_URL = self::getStylesheetUrl();
+
+		// Dolibarr allows any site to frame its payment pages (XFRAMEOPTIONS_ALLOWALL, for its website module). The
+		// shop payments are never framed: forbid it to stop clickjacking. A CSP forced by the Dolibarr settings
+		// (MAIN_SECURITY_FORCECSP) is sent later and replaces this header.
+		if (!headers_sent()) {
+			header("Content-Security-Policy: frame-ancestors 'self'");
+		}
+	}
+
+	/**
+	 * URL of the stylesheet
+	 *
+	 * The payment pages add "?lang=..." to ONLINE_PAYMENT_CSS_URL. The URL ends with an empty parameter so that
+	 * this addition lands in it and the entity and version parameters stay readable.
+	 *
+	 * @return string
+	 */
+	public static function getStylesheetUrl(): string
+	{
+		global $conf;
+
+		return dol_buildpath('/doliwpshop/css/payment.css.php', 1).'?e='.((int) $conf->entity).'&v='.self::getVersionHash().'&l=';
+	}
+
+	/**
+	 * Short hash of the settings, to refresh the browser cache when they change
+	 *
+	 * @return string
+	 */
+	public static function getVersionHash(): string
+	{
+		return substr(md5(implode(',', self::getSettings()).'|'.self::getModuleVersion().'|'.getDolGlobalString('ONLINE_PAYMENT_LOGO_'.self::SUFFIX)), 0, 10);
+	}
+
+	/**
+	 * Version of the module, from its descriptor
+	 *
+	 * @return string
+	 */
+	public static function getModuleVersion(): string
+	{
+		global $db;
+
+		static $version = null;
+		if ($version === null) {
+			dol_include_once('/doliwpshop/core/modules/modDoliWPshop.class.php');
+			$version = class_exists('modDoliWPshop') ? (string) (new modDoliWPshop($db))->version : '';
+		}
+
+		return $version;
+	}
+
+	/**
+	 * Relative luminance of a color (WCAG)
+	 *
+	 * @param  string $hex Color #rrggbb
+	 * @return float
+	 */
+	public static function getLuminance(string $hex): float
+	{
+		$channels = array();
+		foreach (array(1, 3, 5) as $offset) {
+			$c = hexdec(substr($hex, $offset, 2)) / 255;
+			$channels[] = ($c <= 0.03928) ? $c / 12.92 : pow(($c + 0.055) / 1.055, 2.4);
+		}
+
+		return 0.2126 * $channels[0] + 0.7152 * $channels[1] + 0.0722 * $channels[2];
+	}
+
+	/**
+	 * Contrast ratio between two colors (WCAG), from 1 to 21
+	 *
+	 * @param  string $hex1 Color #rrggbb
+	 * @param  string $hex2 Color #rrggbb
+	 * @return float
+	 */
+	public static function getContrastRatio(string $hex1, string $hex2): float
+	{
+		$l1 = self::getLuminance($hex1);
+		$l2 = self::getLuminance($hex2);
+
+		return (max($l1, $l2) + 0.05) / (min($l1, $l2) + 0.05);
+	}
+
+	/**
+	 * Pairs of colors whose contrast is too low to read (WCAG AA, 4.5:1)
+	 *
+	 * @param  array<string, string> $settings Settings (see getSettings())
+	 * @return array<int, array{0: string, 1: string, 2: float}> Keys of both settings and their contrast ratio
+	 */
+	public static function getContrastWarnings(array $settings): array
+	{
+		$warnings = array();
+		foreach (array(array('button_text', 'primary'), array('text', 'background')) as $pair) {
+			$ratio = self::getContrastRatio($settings[$pair[0]], $settings[$pair[1]]);
+			if ($ratio < 4.5) {
+				$warnings[] = array($pair[0], $pair[1], round($ratio, 1));
+			}
+		}
+
+		return $warnings;
+	}
+
+	/**
+	 * Security of the payment links
+	 *
+	 * Since Dolibarr 18, with PAYMENT_SECURITY_TOKEN the key of an order link is a hash of the token, the type and
+	 * the reference: one key per order. Without the token, or with PAYMENT_SECURITY_ACCEPT_ANY_TOKEN, anyone can
+	 * open the payment page of any order by guessing its reference.
+	 *
+	 * @return array{ok: bool, token_set: bool, accept_any_token: bool}
+	 */
+	public static function getSecurityStatus(): array
+	{
+		$token_set        = getDolGlobalString('PAYMENT_SECURITY_TOKEN') !== '';
+		$accept_any_token = getDolGlobalString('PAYMENT_SECURITY_ACCEPT_ANY_TOKEN') !== '';
+
+		return array(
+			'ok'               => $token_set && !$accept_any_token,
+			'token_set'        => $token_set,
+			'accept_any_token' => $accept_any_token,
+		);
+	}
+
+	/**
+	 * URL to preview the payment page with the shop style
+	 *
+	 * Uses a free payment page (no customer data shown). Empty when no online payment module is enabled.
+	 *
+	 * @return string
+	 */
+	public static function getPreviewUrl(): string
+	{
+		if (!isModEnabled('stripe') && !isModEnabled('paypal') && !isModEnabled('paybox')) {
+			return '';
+		}
+
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/payments.lib.php';
+
+		$url = getOnlinePaymentUrl(0, 'free', '', 1, 'PREVIEW-WPSHOP');
+
+		return $url.(strpos($url, '?') === false ? '?' : '&').'suffix='.self::SUFFIX;
+	}
+
+	/**
+	 * URL of the settings page in Dolibarr
+	 *
+	 * @return string
+	 */
+	public static function getSettingsUrl(): string
+	{
+		global $dolibarr_main_url_root;
+
+		$urlwithouturlroot = preg_replace('/'.preg_quote(DOL_URL_ROOT, '/').'$/i', '', trim($dolibarr_main_url_root));
+
+		return $urlwithouturlroot.dol_buildpath('/doliwpshop/admin/payment_page.php', 1);
+	}
+
+	/**
+	 * State of the payment page, for WPshop (API) and the settings page
+	 *
+	 * @return array<string, mixed>
+	 */
+	public static function getStatus(): array
+	{
+		$settings = self::getSettings();
+
+		return array(
+			'enabled'        => $settings['enabled'] === '1',
+			'active'         => $settings['enabled'] === '1' && self::isHookActive(),
+			'hook_active'    => self::isHookActive(),
+			'suffix'         => self::SUFFIX,
+			'logo'           => getDolGlobalString('ONLINE_PAYMENT_LOGO_'.self::SUFFIX) !== '',
+			'creditor'       => getDolGlobalString('ONLINE_PAYMENT_CREDITOR_'.self::SUFFIX),
+			'colors'         => array(
+				'primary'     => $settings['primary'],
+				'button_text' => $settings['button_text'],
+				'background'  => $settings['background'],
+				'text'        => $settings['text'],
+			),
+			'radius'         => (int) $settings['radius'],
+			'font'           => $settings['font'],
+			'security'       => self::getSecurityStatus(),
+			'preview_url'    => self::getPreviewUrl(),
+			'settings_url'   => self::getSettingsUrl(),
+			'module_version' => self::getModuleVersion(),
+		);
+	}
+
+	/**
+	 * Store a logo sent from the settings page
+	 *
+	 * The file must be a PNG, JPEG or WebP image of at most 1 MB. It is saved with the company logos, in the folder
+	 * the payment page reads (logos/thumbs/), under a fixed name.
+	 *
+	 * @param  array $file Entry of $_FILES
+	 * @return string      Translation key of the error, empty on success
+	 */
+	public static function saveLogo(array $file): string
+	{
+		global $conf, $db;
+
+		if (empty($file['tmp_name']) || !empty($file['error']) || !is_uploaded_file($file['tmp_name'])) {
+			return 'DoliWPshopPaymentLogoErrorUpload';
+		}
+		if ((int) $file['size'] > self::LOGO_MAX_SIZE) {
+			return 'DoliWPshopPaymentLogoErrorSize';
+		}
+
+		$info = @getimagesize($file['tmp_name']);
+		$mime = is_array($info) ? $info['mime'] : '';
+		if (!array_key_exists($mime, self::LOGO_MIME_TYPES)) {
+			return 'DoliWPshopPaymentLogoErrorType';
+		}
+
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+
+		$dir = $conf->mycompany->dir_output.'/logos/thumbs';
+		if (dol_mkdir($dir) < 0) {
+			return 'DoliWPshopPaymentLogoErrorUpload';
+		}
+
+		self::deleteLogoFiles();
+
+		$filename = self::LOGO_BASENAME.'.'.self::LOGO_MIME_TYPES[$mime];
+		$result   = dol_move_uploaded_file($file['tmp_name'], $dir.'/'.$filename, 1, 0, $file['error']);
+		if ($result !== 1) {
+			return 'DoliWPshopPaymentLogoErrorUpload';
+		}
+
+		dolibarr_set_const($db, 'ONLINE_PAYMENT_LOGO_'.self::SUFFIX, $filename, 'chaine', 0, '', $conf->entity);
+
+		return '';
+	}
+
+	/**
+	 * Remove the logo of the shop payments
+	 *
+	 * @return void
+	 */
+	public static function deleteLogo()
+	{
+		global $conf, $db;
+
+		self::deleteLogoFiles();
+		dolibarr_del_const($db, 'ONLINE_PAYMENT_LOGO_'.self::SUFFIX, $conf->entity);
+	}
+
+	/**
+	 * Delete the logo files of every accepted format
+	 *
+	 * @return void
+	 */
+	private static function deleteLogoFiles()
+	{
+		global $conf;
+
+		require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+
+		foreach (self::LOGO_MIME_TYPES as $extension) {
+			$path = $conf->mycompany->dir_output.'/logos/thumbs/'.self::LOGO_BASENAME.'.'.$extension;
+			if (dol_is_file($path)) {
+				dol_delete_file($path, 0, 0, 0, null, false, 0);
+			}
+		}
+	}
+
+	/**
+	 * Save the name shown as creditor on the shop payments (plain text, empty = company name)
+	 *
+	 * @param  string $creditor Name
+	 * @return void
+	 */
+	public static function saveCreditor(string $creditor)
+	{
+		global $conf, $db;
+
+		$creditor = dol_trunc(trim(dol_string_nohtmltag($creditor, 1)), self::CREDITOR_MAX_LENGTH, 'right', 'UTF-8', 1);
+
+		if ($creditor === '') {
+			dolibarr_del_const($db, 'ONLINE_PAYMENT_CREDITOR_'.self::SUFFIX, $conf->entity);
+		} else {
+			dolibarr_set_const($db, 'ONLINE_PAYMENT_CREDITOR_'.self::SUFFIX, $creditor, 'chaine', 0, '', $conf->entity);
+		}
+	}
+
+	/**
+	 * Colors suggested by the WPshop shop, to fill the settings form (never saved without the administrator)
+	 *
+	 * @return array<string, string>|null Valid colors found (keys of getSettingsDefinition()), null when the shop
+	 *                                    does not answer or is too old
+	 */
+	public static function fetchShopStyle()
+	{
+		dol_include_once('/doliwpshop/lib/api_doliwpshop.class.php');
+
+		// WPshopAPI::get() decodes JSON into objects
+		$response = WPshopAPI::get('/wp-json/wpshop/v2/payment-style');
+		$encoded  = is_object($response) ? json_encode($response) : false;
+		$response = is_string($encoded) ? json_decode($encoded, true) : null;
+		if (!is_array($response) || !isset($response['colors']) || !is_array($response['colors'])) {
+			return null;
+		}
+
+		$definition = self::getSettingsDefinition();
+		$values     = array();
+		$sources    = array_merge($response['colors'], array_intersect_key($response, array('radius' => 1, 'font' => 1)));
+		foreach ($sources as $key => $value) {
+			if (!isset($definition[$key]) || $key === 'enabled') {
+				continue;
+			}
+			$clean = self::sanitizeSetting($definition[$key]['type'], $value);
+			if ($clean !== null) {
+				$values[$key] = $clean;
+			}
+		}
+
+		return $values;
+	}
+
+	/**
+	 * Build the stylesheet of the payment pages
+	 *
+	 * Every rule is scoped by body.onlinepaymentbody (class of the three payment pages). Only validated values are
+	 * written. The card field of Stripe is an iframe of Stripe: it keeps the look Dolibarr gives it.
+	 *
+	 * @param  array<string, string> $settings Settings (see getSettings())
+	 * @param  Translate             $outputlangs Language of the texts added by the stylesheet
+	 * @return string
+	 */
+	public static function buildCss(array $settings, $outputlangs): string
+	{
+		$fonts  = self::getFonts();
+		$font   = $fonts[$settings['font']]['stack'];
+		$radius = (int) $settings['radius'];
+
+		$secure = self::cssString($outputlangs->transnoentitiesnoconv('DoliWPshopPaymentSecureNotice'));
+
+		$css = <<<CSS
+/* DoliWPshop: style of the Dolibarr payment pages opened from the WPshop shop (suffix=wpshop). Generated from the
+   module settings, CSS only. */
+
+body.onlinepaymentbody {
+	--wps-pay-primary: {$settings['primary']};
+	--wps-pay-button-text: {$settings['button_text']};
+	--wps-pay-background: {$settings['background']};
+	--wps-pay-text: {$settings['text']};
+	--wps-pay-radius: {$radius}px;
+	--wps-pay-font: {$font};
+	--wps-pay-surface: #ffffff;
+	--wps-pay-border: color-mix(in srgb, var(--wps-pay-text) 14%, transparent);
+	--wps-pay-muted: color-mix(in srgb, var(--wps-pay-text) 64%, var(--wps-pay-surface));
+	--wps-pay-focus: color-mix(in srgb, var(--wps-pay-primary) 35%, transparent);
+
+	background: var(--wps-pay-background) !important;
+	color: var(--wps-pay-text);
+	font-family: var(--wps-pay-font);
+	font-size: 15px;
+	line-height: 1.5;
+	-webkit-font-smoothing: antialiased;
+}
+
+body.onlinepaymentbody,
+body.onlinepaymentbody input,
+body.onlinepaymentbody button,
+body.onlinepaymentbody select,
+body.onlinepaymentbody textarea {
+	font-family: var(--wps-pay-font);
+}
+
+/* Header: logo or name of the shop */
+body.onlinepaymentbody .backgreypublicpayment {
+	background: var(--wps-pay-surface);
+	border-bottom: 1px solid var(--wps-pay-border);
+	padding: 16px 20px;
+	min-height: 0;
+}
+
+body.onlinepaymentbody .logopublicpayment {
+	color: var(--wps-pay-text);
+	font-size: 1.15rem;
+	font-weight: 600;
+}
+
+body.onlinepaymentbody #dolpaymentlogo {
+	max-height: 48px;
+	max-width: 200px;
+	width: auto;
+	height: auto;
+}
+
+body.onlinepaymentbody .poweredbypublicpayment {
+	opacity: .5;
+}
+
+/* Main column */
+body.onlinepaymentbody #dolpublictable {
+	width: 100%;
+	max-width: 560px;
+	margin: 0 auto;
+	padding: 0 16px;
+	border-collapse: separate;
+}
+
+body.onlinepaymentbody #dolpublictable > tbody > tr > td.textpublicpayment {
+	color: var(--wps-pay-text);
+}
+
+body.onlinepaymentbody #dolpublictable > tbody > tr:first-child > td.textpublicpayment strong {
+	display: block;
+	margin-top: 8px;
+	font-size: 1.35rem;
+	font-weight: 650;
+	letter-spacing: -.01em;
+}
+
+body.onlinepaymentbody .opacitymedium {
+	color: var(--wps-pay-muted);
+	opacity: 1;
+}
+
+/* Order summary */
+body.onlinepaymentbody #tablepublicpayment {
+	background: var(--wps-pay-surface);
+	border: 1px solid var(--wps-pay-border) !important;
+	border-radius: var(--wps-pay-radius) !important;
+	box-shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 4px 16px rgba(16, 24, 40, .05);
+	padding: 20px 24px !important;
+	margin: 8px 0 24px;
+	border-collapse: separate;
+}
+
+body.onlinepaymentbody #tablepublicpayment td {
+	padding: 6px 0;
+	vertical-align: baseline;
+}
+
+body.onlinepaymentbody #tablepublicpayment tr.CTableRow2 > td:first-child {
+	color: var(--wps-pay-muted);
+	padding-right: 16px;
+	width: 40%;
+}
+
+body.onlinepaymentbody #tablepublicpayment tr.CTableRow2 + tr.CTableRow2 > td {
+	border-top: 1px solid var(--wps-pay-border);
+}
+
+body.onlinepaymentbody #tablepublicpayment b {
+	font-weight: 600;
+}
+
+body.onlinepaymentbody #tablepublicpayment .pictofixedwidth {
+	color: var(--wps-pay-primary) !important;
+}
+
+body.onlinepaymentbody #tablepublicpayment .amount {
+	color: var(--wps-pay-text);
+	font-size: 1.25rem;
+	font-weight: 700;
+}
+
+/* Technical payment code: useless to the customer */
+body.onlinepaymentbody #tablepublicpayment tr:has(input[name="fulltag"]) {
+	display: none;
+}
+
+/* Payment buttons */
+body.onlinepaymentbody .button.buttonpayment,
+body.onlinepaymentbody #buttontopay {
+	background: var(--wps-pay-primary) !important;
+	color: var(--wps-pay-button-text) !important;
+	border: 0 !important;
+	border-radius: var(--wps-pay-radius) !important;
+	box-shadow: 0 1px 2px rgba(16, 24, 40, .08);
+	font-weight: 600;
+	text-transform: none;
+	letter-spacing: normal;
+	min-height: 48px;
+	width: 100%;
+	max-width: none;
+	margin: 0 0 12px;
+	padding: 12px 16px !important;
+	box-sizing: border-box;
+	cursor: pointer;
+	transition: filter .15s ease, box-shadow .15s ease;
+}
+
+body.onlinepaymentbody .button.buttonpayment:hover,
+body.onlinepaymentbody #buttontopay:hover {
+	filter: brightness(.93);
+}
+
+body.onlinepaymentbody .button.buttonpayment:focus-within,
+body.onlinepaymentbody #buttontopay:focus-visible {
+	box-shadow: 0 0 0 4px var(--wps-pay-focus);
+	outline: none;
+}
+
+body.onlinepaymentbody .button.buttonpayment input[type="submit"] {
+	background: transparent !important;
+	color: inherit !important;
+	border: 0;
+	font: inherit;
+	font-size: 1rem;
+	text-transform: none;
+	cursor: pointer;
+}
+
+body.onlinepaymentbody .button.buttonpayment .fa,
+body.onlinepaymentbody .button.buttonpayment .buttonpaymentsmall {
+	color: inherit;
+	opacity: .85;
+}
+
+/* Card form */
+body.onlinepaymentbody #dolpaymenttable {
+	max-width: 560px;
+	margin: 0 auto;
+}
+
+body.onlinepaymentbody #dolpaymenttable .form-row {
+	background: var(--wps-pay-surface);
+	border: 1px solid var(--wps-pay-border);
+	border-radius: var(--wps-pay-radius);
+	padding: 20px 24px;
+	margin-bottom: 20px;
+	text-align: left;
+}
+
+body.onlinepaymentbody #dolpaymenttable label {
+	display: block;
+	margin-bottom: 10px;
+	font-weight: 600;
+}
+
+body.onlinepaymentbody #cardholder-name,
+body.onlinepaymentbody #card-element,
+body.onlinepaymentbody #tablepublicpayment input[type="text"],
+body.onlinepaymentbody #tablepublicpayment input[type="email"] {
+	width: 100%;
+	box-sizing: border-box;
+	background: var(--wps-pay-surface);
+	border: 1px solid var(--wps-pay-border) !important;
+	border-radius: calc(var(--wps-pay-radius) * .75) !important;
+	padding: 12px 14px !important;
+	margin: 0 0 12px;
+	color: var(--wps-pay-text);
+	font-size: 1rem;
+}
+
+body.onlinepaymentbody #cardholder-name:focus,
+body.onlinepaymentbody #card-element.StripeElement--focus {
+	border-color: var(--wps-pay-primary) !important;
+	box-shadow: 0 0 0 3px var(--wps-pay-focus);
+	outline: none;
+}
+
+body.onlinepaymentbody #card-errors {
+	color: #b42318;
+	margin-top: 4px;
+}
+
+body.onlinepaymentbody #dolpaymentform::after {
+	content: "{$secure}";
+	display: block;
+	max-width: 528px;
+	margin: 4px auto 0;
+	padding: 0 16px;
+	color: var(--wps-pay-muted);
+	font-size: .85rem;
+	text-align: center;
+}
+
+/* Footer */
+body.onlinepaymentbody footer {
+	color: var(--wps-pay-muted);
+	opacity: 1;
+}
+
+body.onlinepaymentbody footer hr {
+	border: 0;
+	border-top: 1px solid var(--wps-pay-border);
+}
+
+@media (max-width: 600px) {
+	body.onlinepaymentbody #tablepublicpayment,
+	body.onlinepaymentbody #dolpaymenttable .form-row {
+		padding: 16px !important;
+	}
+
+	body.onlinepaymentbody #tablepublicpayment tr.CTableRow2 > td:first-child {
+		width: auto;
+	}
+}
+
+CSS;
+
+		return $css;
+	}
+
+	/**
+	 * Escape a text for a CSS string between double quotes
+	 *
+	 * @param  string $text Text
+	 * @return string
+	 */
+	private static function cssString(string $text): string
+	{
+		$out = '';
+		$length = mb_strlen($text, 'UTF-8');
+		for ($i = 0; $i < $length; $i++) {
+			$char = mb_substr($text, $i, 1, 'UTF-8');
+			if (preg_match('/^[\p{L}\p{N} .,:;!?\'()\-]$/u', $char)) {
+				$out .= $char;
+			} else {
+				$out .= '\\'.dechex(mb_ord($char, 'UTF-8')).' ';
+			}
+		}
+
+		return $out;
+	}
+}

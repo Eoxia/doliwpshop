@@ -89,6 +89,18 @@ label.doliwpshop-cat-filter-label {
 	display: none !important;
 }
 
+/* Payment page tab: logo of the shop payments, values imported from the shop */
+.doliwpshop-payment-logo {
+	max-height: 48px;
+	max-width: 200px;
+	vertical-align: middle;
+}
+
+input.doliwpshop-prefilled {
+	outline: 2px solid #f0ad4e;
+	outline-offset: 2px;
+}
+
 
 /* ==================================================================================================== */
 /* 2. Modern back office theme (Saturne enabled)                                                        */
