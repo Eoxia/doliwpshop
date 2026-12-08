@@ -142,5 +142,6 @@ DoliWPshopPaymentImportEmpty = La boutique n'a renvoyé aucune couleur utilisabl
 DoliWPshopPaymentImportFailed = Impossible de récupérer les couleurs de la boutique : vérifiez la connexion à WordPress et mettez à jour WPshop.
 DoliWPshopPaymentPreview = Prévisualiser
 DoliWPshopPaymentPreviewDisabled = Activez le style de la boutique pour le prévisualiser.
-DoliWPshopPaymentPreviewNoModule = Aucun module de paiement en ligne (Stripe, PayPal) n'est activé.
+DoliWPshopPaymentPreviewBanner = Aperçu de la page de paiement de la boutique, sur une commande fictive : rien ne peut être payé ici.
+DoliWPshopPaymentPreviewCustomer = Client exemple
 DoliWPshopPaymentSecureNotice = Paiement sécurisé : vos coordonnées bancaires sont chiffrées et transmises directement à notre prestataire de paiement.

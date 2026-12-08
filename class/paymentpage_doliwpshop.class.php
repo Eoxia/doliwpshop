@@ -365,21 +365,30 @@ class PaymentPageDoliWPshop
 	/**
 	 * URL to preview the payment page with the shop style
 	 *
-	 * Uses a free payment page (no customer data shown). Empty when no online payment module is enabled.
+	 * Page of the module settings (administrators only) that shows the payment page with a fictitious order: no
+	 * customer data, nothing to pay. A real free payment page cannot be used: since Dolibarr 18, with
+	 * PAYMENT_SECURITY_TOKEN set, newpayment.php refuses every key when there is no source ("Bad value for key").
 	 *
 	 * @return string
 	 */
 	public static function getPreviewUrl(): string
 	{
-		if (!isModEnabled('stripe') && !isModEnabled('paypal') && !isModEnabled('paybox')) {
-			return '';
-		}
+		return self::getAbsoluteUrl('/doliwpshop/admin/payment_preview.php');
+	}
 
-		require_once DOL_DOCUMENT_ROOT.'/core/lib/payments.lib.php';
+	/**
+	 * Absolute URL of a page of the module, built with the external URL of Dolibarr
+	 *
+	 * @param  string $path Path of the page from the module root folder parent, e.g. /doliwpshop/admin/x.php
+	 * @return string
+	 */
+	private static function getAbsoluteUrl(string $path): string
+	{
+		global $dolibarr_main_url_root;
 
-		$url = getOnlinePaymentUrl(0, 'free', '', 1, 'PREVIEW-WPSHOP');
+		$urlwithouturlroot = preg_replace('/'.preg_quote(DOL_URL_ROOT, '/').'$/i', '', trim($dolibarr_main_url_root));
 
-		return $url.(strpos($url, '?') === false ? '?' : '&').'suffix='.self::SUFFIX;
+		return $urlwithouturlroot.dol_buildpath($path, 1);
 	}
 
 	/**
@@ -389,11 +398,7 @@ class PaymentPageDoliWPshop
 	 */
 	public static function getSettingsUrl(): string
 	{
-		global $dolibarr_main_url_root;
-
-		$urlwithouturlroot = preg_replace('/'.preg_quote(DOL_URL_ROOT, '/').'$/i', '', trim($dolibarr_main_url_root));
-
-		return $urlwithouturlroot.dol_buildpath('/doliwpshop/admin/payment_page.php', 1);
+		return self::getAbsoluteUrl('/doliwpshop/admin/payment_page.php');
 	}
 
 	/**

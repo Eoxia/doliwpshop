@@ -195,11 +195,10 @@ print '<input type="hidden" name="action" value="importshop">';
 print '<input type="submit" class="butAction" value="'.dol_escape_htmltag($langs->trans('DoliWPshopPaymentImport')).'" title="'.dol_escape_htmltag($langs->trans('DoliWPshopPaymentImportHelp')).'">';
 print '</form>';
 
-$previewurl = PaymentPageDoliWPshop::getPreviewUrl();
-if ($previewurl !== '' && PaymentPageDoliWPshop::isEnabled()) {
-	print '<a class="butAction" href="'.dol_escape_htmltag($previewurl).'" target="_blank" rel="noopener noreferrer">'.$langs->trans('DoliWPshopPaymentPreview').'</a>';
+if (PaymentPageDoliWPshop::isEnabled()) {
+	print '<a class="butAction" href="'.dol_escape_htmltag(PaymentPageDoliWPshop::getPreviewUrl()).'" target="_blank" rel="noopener noreferrer">'.$langs->trans('DoliWPshopPaymentPreview').'</a>';
 } else {
-	print '<span class="butActionRefused classfortooltip" title="'.dol_escape_htmltag($langs->trans($previewurl === '' ? 'DoliWPshopPaymentPreviewNoModule' : 'DoliWPshopPaymentPreviewDisabled')).'">'.$langs->trans('DoliWPshopPaymentPreview').'</span>';
+	print '<span class="butActionRefused classfortooltip" title="'.dol_escape_htmltag($langs->trans('DoliWPshopPaymentPreviewDisabled')).'">'.$langs->trans('DoliWPshopPaymentPreview').'</span>';
 }
 print '</div>';
 
