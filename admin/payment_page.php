@@ -27,8 +27,8 @@ if (! $res) {
 	$res = @include("../../../main.inc.php"); // From "custom" directory
 }
 require_once DOL_DOCUMENT_ROOT . "/core/lib/admin.lib.php";
-require_once '../lib/doliwpshop.lib.php';
-require_once '../class/paymentpage_doliwpshop.class.php';
+require_once __DIR__.'/../lib/doliwpshop.lib.php';
+require_once __DIR__.'/../class/paymentpage_doliwpshop.class.php';
 
 global $conf, $db, $langs, $user;
 
