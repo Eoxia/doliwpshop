@@ -695,7 +695,7 @@ body.onlinepaymentbody #tablepublicpayment tr.CTableRow2 > td:first-child {
 	width: 40%;
 }
 
-body.onlinepaymentbody #tablepublicpayment tr.CTableRow2 + tr.CTableRow2 > td {
+body.onlinepaymentbody #tablepublicpayment tr.CTableRow2:has(.amount) > td {
 	border-top: 1px solid var(--wps-pay-border);
 }
 
@@ -713,7 +713,10 @@ body.onlinepaymentbody #tablepublicpayment .amount {
 	font-weight: 700;
 }
 
-/* Technical payment code: useless to the customer */
+/* Rows the customer does not need: introduction text, creditor and third party (both carry the company icon),
+   technical payment code */
+body.onlinepaymentbody #tablepublicpayment tr.hideonsmartphone,
+body.onlinepaymentbody #tablepublicpayment tr.CTableRow2:has(.fa-building),
 body.onlinepaymentbody #tablepublicpayment tr:has(input[name="fulltag"]) {
 	display: none;
 }
@@ -840,9 +843,10 @@ body.onlinepaymentbody footer {
 	opacity: 1;
 }
 
-body.onlinepaymentbody footer hr {
-	border: 0;
-	border-top: 1px solid var(--wps-pay-border);
+/* Company block (name, address, identifiers): the shop already shows who the customer pays. The messages of
+   ONLINE_PAYMENT_MESSAGE_FORM, printed before it, stay. */
+body.onlinepaymentbody footer > span {
+	display: none;
 }
 
 @media (max-width: 600px) {
