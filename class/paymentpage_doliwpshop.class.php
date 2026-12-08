@@ -635,11 +635,16 @@ body.onlinepaymentbody .poweredbypublicpayment {
 
 /* Main column */
 body.onlinepaymentbody #dolpublictable {
-	width: 100%;
+	width: 100% !important;
 	max-width: 560px;
 	margin: 0 auto;
 	padding: 0 16px;
+	box-sizing: border-box;
 	border-collapse: separate;
+}
+
+body.onlinepaymentbody #dolpublictable > tbody > tr > td {
+	text-align: center;
 }
 
 body.onlinepaymentbody #dolpublictable > tbody > tr > td.textpublicpayment {
@@ -665,13 +670,17 @@ body.onlinepaymentbody #tablepublicpayment {
 	border: 1px solid var(--wps-pay-border) !important;
 	border-radius: var(--wps-pay-radius) !important;
 	box-shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 4px 16px rgba(16, 24, 40, .05);
+	width: 100% !important;
+	box-sizing: border-box;
 	padding: 20px 24px !important;
 	margin: 8px 0 24px;
 	border-collapse: separate;
+	border-spacing: 0;
+	text-align: left;
 }
 
 body.onlinepaymentbody #tablepublicpayment td {
-	padding: 6px 0;
+	padding: 10px 0;
 	vertical-align: baseline;
 }
 
@@ -712,10 +721,14 @@ body.onlinepaymentbody #buttontopay {
 	border: 0 !important;
 	border-radius: var(--wps-pay-radius) !important;
 	box-shadow: 0 1px 2px rgba(16, 24, 40, .08);
+	font-size: 1rem;
 	font-weight: 600;
 	text-transform: none;
 	letter-spacing: normal;
+	line-height: 1.35;
+	height: auto !important;
 	min-height: 48px;
+	min-width: 0;
 	width: 100%;
 	max-width: none;
 	margin: 0 0 12px;
@@ -754,8 +767,11 @@ body.onlinepaymentbody .button.buttonpayment .buttonpaymentsmall {
 
 /* Card form */
 body.onlinepaymentbody #dolpaymenttable {
+	width: 100% !important;
 	max-width: 560px;
 	margin: 0 auto;
+	padding: 0 16px;
+	box-sizing: border-box;
 }
 
 body.onlinepaymentbody #dolpaymenttable .form-row {
@@ -800,7 +816,9 @@ body.onlinepaymentbody #card-errors {
 	margin-top: 4px;
 }
 
-body.onlinepaymentbody #dolpaymentform::after {
+/* Secure payment notice: under the payment buttons, or under the card form once it is shown */
+body.onlinepaymentbody:not(:has(#payment-form)) #dolpaymentform::after,
+body.onlinepaymentbody #payment-form::after {
 	content: "{$secure}";
 	display: block;
 	max-width: 528px;
