@@ -131,7 +131,7 @@ class OrderNotifierDoliWPshop
 				'WPAPIKEY: ' . $conf->global->WPSHOP_TOKEN,
 				'Content-Length: ' . strlen($data),
 			));
-			curl_setopt($ch, CURLOPT_POST, 1);
+			curl_setopt($ch, CURLOPT_POST, true);
 			curl_setopt($ch, CURLOPT_POSTFIELDS, $data);
 			curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
 			curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
