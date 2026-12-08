@@ -27,7 +27,7 @@
  *
  * Security rules:
  * - CSS only, never JavaScript, on the payment pages;
- * - the stylesheet is served by Dolibarr (css/payment.css.php), never by WordPress or another site: a compromised
+ * - the stylesheet is served by Dolibarr (public/paymentstyle.php), never by WordPress or another site: a compromised
  *   shop cannot change the payment page;
  * - every setting is validated (hexadecimal colors, bounded radius, fonts from a closed list), there is no free CSS
  *   field (CSS can leak typed data through attribute selectors and url()).
@@ -259,7 +259,7 @@ class PaymentPageDoliWPshop
 	{
 		global $conf;
 
-		return dol_buildpath('/doliwpshop/css/payment.css.php', 1).'?e='.((int) $conf->entity).'&v='.self::getVersionHash().'&l=';
+		return dol_buildpath('/doliwpshop/public/paymentstyle.php', 1).'?e='.((int) $conf->entity).'&v='.self::getVersionHash().'&l=';
 	}
 
 	/**

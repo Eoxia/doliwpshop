@@ -16,12 +16,14 @@
  */
 
 /**
- * \file    htdocs/custom/doliwpshop/css/payment.css.php
+ * \file    htdocs/custom/doliwpshop/public/paymentstyle.php
  * \ingroup doliwpshop
  * \brief   Stylesheet of the public payment pages opened from the WPshop shop
  *
  * Public file (the payment pages need no login), like the Dolibarr themes. It only writes validated settings, see
  * PaymentPageDoliWPshop::buildCss(). Empty when the shop style is turned off.
+ *
+ * Not in css/: some hosts (o2switch) refuse any PHP file served from a css folder (HTTP 406).
  */
 
 if (!defined('NOREQUIRESOC')) {
