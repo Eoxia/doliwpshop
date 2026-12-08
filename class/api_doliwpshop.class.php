@@ -243,6 +243,11 @@ class DoliWPshop extends DolibarrApi
 	 * @url GET /getPaymentPageStatus
 	 */
 	public function getPaymentPageStatus() {
+		// Tells whether the payment links are protected: only for the users of the module (the WPshop API user)
+		if (empty(DolibarrApiAccess::$user->rights->doliwpshop->read)) {
+			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
 		return PaymentPageDoliWPshop::getStatus();
 	}
 
