@@ -28,6 +28,7 @@ if (! $res) {
 }
 require_once DOL_DOCUMENT_ROOT . "/core/lib/admin.lib.php";
 require_once DOL_DOCUMENT_ROOT . "/core/lib/files.lib.php";
+require_once DOL_DOCUMENT_ROOT . "/core/lib/ajax.lib.php";
 require_once __DIR__.'/../lib/doliwpshop.lib.php';
 require_once __DIR__.'/../class/paymentpage_doliwpshop.class.php';
 
@@ -46,6 +47,8 @@ $backtopage = GETPOST('backtopage', 'alpha');
 $definition = PaymentPageDoliWPshop::getSettingsDefinition();
 $settings   = PaymentPageDoliWPshop::getSettings();
 $prefill    = array(); // Values suggested by the shop, shown in the form but not saved
+$prefillcreditor = null;
+$shoplogourl     = '';
 
 /*
  * Actions
@@ -55,6 +58,9 @@ if ($action == 'update') {
 	$error = 0;
 
 	foreach ($definition as $key => $setting) {
+		if ($key === 'enabled') {
+			continue; // On/off switch, saved on its own (ajax_constantonoff)
+		}
 		$value = PaymentPageDoliWPshop::sanitizeSetting($setting['type'], GETPOST($key, 'alphanohtml'));
 		if ($value === null) {
 			$error++;
@@ -74,6 +80,13 @@ if ($action == 'update') {
 			$error++;
 			setEventMessages($langs->trans($logoerror), null, 'errors');
 		}
+	} elseif (GETPOST('use_shop_logo', 'int')) {
+		// The logo URL is asked again to the shop, never taken from the form
+		$logoerror = PaymentPageDoliWPshop::saveLogoFromShop();
+		if ($logoerror !== '') {
+			$error++;
+			setEventMessages($langs->trans($logoerror), null, 'errors');
+		}
 	}
 
 	if (!$error) {
@@ -84,14 +97,18 @@ if ($action == 'update') {
 }
 
 if ($action == 'importshop') {
-	$prefill = PaymentPageDoliWPshop::fetchShopStyle();
-	if ($prefill === null) {
-		$prefill = array();
+	$shopstyle = PaymentPageDoliWPshop::fetchShopStyle();
+	if ($shopstyle === null) {
 		setEventMessages($langs->trans('DoliWPshopPaymentImportFailed'), null, 'errors');
-	} elseif (empty($prefill)) {
-		setEventMessages($langs->trans('DoliWPshopPaymentImportEmpty'), null, 'warnings');
 	} else {
-		setEventMessages($langs->trans('DoliWPshopPaymentImportDone'), null, 'mesgs');
+		$prefill         = $shopstyle['settings'];
+		$prefillcreditor = $shopstyle['creditor'] !== '' ? $shopstyle['creditor'] : null;
+		$shoplogourl     = $shopstyle['logo_url'];
+		if (empty($prefill) && $prefillcreditor === null && $shoplogourl === '') {
+			setEventMessages($langs->trans('DoliWPshopPaymentImportEmpty'), null, 'warnings');
+		} else {
+			setEventMessages($langs->trans('DoliWPshopPaymentImportDone'), null, 'mesgs');
+		}
 	}
 }
 
@@ -132,22 +149,30 @@ foreach (PaymentPageDoliWPshop::getContrastWarnings($settings) as $warning) {
 
 $values = array_merge($settings, $prefill);
 
+// On/off switch of the shop template, saved at once
+print '<table class="noborder centpercent">';
+print '<tr class="liste_titre"><td class="titlefield">'.$langs->trans('Parameter').'</td><td>'.$langs->trans('Value').'</td></tr>';
+print '<tr class="oddeven"><td>'.$form->textwithpicto($langs->trans('DoliWPshopPaymentSetting_enabled'), $langs->trans('DoliWPshopPaymentSetting_enabledHelp')).'</td><td>';
+print ajax_constantonoff($definition['enabled']['const'], array(), null, 0, 0, 1, 2, 0, 1);
+print '</td></tr>';
+print '</table>';
+print '<br>';
+
 print '<form method="POST" action="'.$_SERVER['PHP_SELF'].'" enctype="multipart/form-data">';
 print '<input type="hidden" name="token" value="'.newToken().'">';
 print '<input type="hidden" name="action" value="update">';
 
 print '<table class="noborder centpercent">';
-print '<tr class="liste_titre"><td class="titlefield">'.$langs->trans('Parameter').'</td><td>'.$langs->trans('Value').'</td></tr>';
-
-// Enabled
-print '<tr class="oddeven"><td>'.$form->textwithpicto($langs->trans('DoliWPshopPaymentSetting_enabled'), $langs->trans('DoliWPshopPaymentSetting_enabledHelp')).'</td><td>';
-print $form->selectyesno('enabled', $values['enabled'], 1);
-print '</td></tr>';
+print '<tr class="liste_titre"><td class="titlefield">'.$langs->trans('DoliWPshopPaymentLook').'</td><td></td></tr>';
 
 // Logo
 $logo = getDolGlobalString('ONLINE_PAYMENT_LOGO_'.PaymentPageDoliWPshop::SUFFIX);
 print '<tr class="oddeven"><td>'.$form->textwithpicto($langs->trans('DoliWPshopPaymentSetting_logo'), $langs->trans('DoliWPshopPaymentSetting_logoHelp')).'</td><td>';
-if ($logo !== '' && dol_is_file($conf->mycompany->dir_output.'/logos/thumbs/'.$logo)) {
+if ($shoplogourl !== '') {
+	// Logo of the shop found by the import: shown from the shop, downloaded again by Dolibarr on save
+	print '<img class="doliwpshop-payment-logo doliwpshop-prefilled" src="'.dol_escape_htmltag($shoplogourl).'" alt="" referrerpolicy="no-referrer"> ';
+	print '<label class="marginleftonly"><input type="checkbox" name="use_shop_logo" value="1" checked> '.$langs->trans('DoliWPshopPaymentUseShopLogo').'</label><br>';
+} elseif ($logo !== '' && dol_is_file($conf->mycompany->dir_output.'/logos/thumbs/'.$logo)) {
 	print '<img class="doliwpshop-payment-logo" src="'.DOL_URL_ROOT.'/viewimage.php?modulepart=mycompany&amp;entity='.((int) $conf->entity).'&amp;file='.urlencode('logos/thumbs/'.$logo).'" alt=""> ';
 	print '<label class="marginleftonly"><input type="checkbox" name="delete_logo" value="1"> '.$langs->trans('Delete').'</label><br>';
 }
@@ -155,8 +180,9 @@ print '<input type="file" name="logo" accept="image/png,image/jpeg,image/webp">'
 print '</td></tr>';
 
 // Creditor
+$creditorvalue = $prefillcreditor !== null ? $prefillcreditor : getDolGlobalString('ONLINE_PAYMENT_CREDITOR_'.PaymentPageDoliWPshop::SUFFIX);
 print '<tr class="oddeven"><td>'.$form->textwithpicto($langs->trans('DoliWPshopPaymentSetting_creditor'), $langs->trans('DoliWPshopPaymentSetting_creditorHelp')).'</td><td>';
-print '<input type="text" name="creditor" class="minwidth300" maxlength="'.PaymentPageDoliWPshop::CREDITOR_MAX_LENGTH.'" value="'.dol_escape_htmltag(getDolGlobalString('ONLINE_PAYMENT_CREDITOR_'.PaymentPageDoliWPshop::SUFFIX)).'" placeholder="'.dol_escape_htmltag($mysoc->name).'">';
+print '<input type="text" name="creditor" class="minwidth300'.($prefillcreditor !== null ? ' doliwpshop-prefilled' : '').'" maxlength="'.PaymentPageDoliWPshop::CREDITOR_MAX_LENGTH.'" value="'.dol_escape_htmltag($creditorvalue).'" placeholder="'.dol_escape_htmltag($mysoc->name).'">';
 print '</td></tr>';
 
 // Colors

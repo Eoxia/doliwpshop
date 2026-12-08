@@ -96,7 +96,7 @@ label.doliwpshop-cat-filter-label {
 	vertical-align: middle;
 }
 
-input.doliwpshop-prefilled {
+.doliwpshop-prefilled {
 	outline: 2px solid #f0ad4e;
 	outline-offset: 2px;
 }

@@ -458,6 +458,109 @@ class PaymentPageDoliWPshop
 			return 'DoliWPshopPaymentLogoErrorType';
 		}
 
+		return self::storeLogo($file['tmp_name'], $mime, true);
+	}
+
+	/**
+	 * Store the logo of the WPshop shop, downloaded from the shop
+	 *
+	 * The URL is asked again to the shop (never taken from the form) and must be on the shop site (same scheme, host
+	 * and port as WPSHOP_URL_WORDPRESS). The download follows no redirection, stops at 1 MB and the file must be a
+	 * PNG, JPEG or WebP image.
+	 *
+	 * @return string Translation key of the error, empty on success
+	 */
+	public static function saveLogoFromShop(): string
+	{
+		$style = self::fetchShopStyle();
+		if ($style === null) {
+			return 'DoliWPshopPaymentImportFailed';
+		}
+		if ($style['logo_url'] === '') {
+			return 'DoliWPshopPaymentLogoErrorNoShopLogo';
+		}
+		if (!self::isShopUrl($style['logo_url']) || !function_exists('curl_init')) {
+			return 'DoliWPshopPaymentLogoErrorShopUrl';
+		}
+
+		$tmpfile = tempnam(sys_get_temp_dir(), 'dwpslogo');
+		$handle  = $tmpfile === false ? false : fopen($tmpfile, 'wb');
+		if ($handle === false) {
+			return 'DoliWPshopPaymentLogoErrorUpload';
+		}
+
+		$ch = curl_init();
+		curl_setopt($ch, CURLOPT_URL, $style['logo_url']);
+		curl_setopt($ch, CURLOPT_FILE, $handle);
+		curl_setopt($ch, CURLOPT_FOLLOWLOCATION, false);
+		curl_setopt($ch, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
+		curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
+		curl_setopt($ch, CURLOPT_TIMEOUT, 15);
+		curl_setopt($ch, CURLOPT_MAXFILESIZE, self::LOGO_MAX_SIZE);
+		curl_setopt($ch, CURLOPT_NOPROGRESS, false);
+		curl_setopt($ch, CURLOPT_XFERINFOFUNCTION, function ($resource, $dltotal, $dlnow) {
+			return ($dlnow > self::LOGO_MAX_SIZE) ? 1 : 0; // Non-zero stops the download
+		});
+		$ok   = curl_exec($ch);
+		$code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+		curl_close($ch);
+		fclose($handle);
+
+		$error = '';
+		if ($ok === false || $code !== 200) {
+			$error = 'DoliWPshopPaymentLogoErrorUpload';
+		} elseif (filesize($tmpfile) > self::LOGO_MAX_SIZE) {
+			$error = 'DoliWPshopPaymentLogoErrorSize';
+		} else {
+			$info  = @getimagesize($tmpfile);
+			$mime  = is_array($info) ? $info['mime'] : '';
+			$error = array_key_exists($mime, self::LOGO_MIME_TYPES) ? self::storeLogo($tmpfile, $mime, false) : 'DoliWPshopPaymentLogoErrorType';
+		}
+
+		if (file_exists($tmpfile)) {
+			unlink($tmpfile);
+		}
+
+		return $error;
+	}
+
+	/**
+	 * Whether a URL is on the WPshop shop site (same scheme, host and port as WPSHOP_URL_WORDPRESS)
+	 *
+	 * @param  string $url URL
+	 * @return bool
+	 */
+	public static function isShopUrl(string $url): bool
+	{
+		$shop   = parse_url(getDolGlobalString('WPSHOP_URL_WORDPRESS'));
+		$target = parse_url($url);
+		if (!is_array($shop) || !is_array($target) || empty($shop['host']) || empty($target['host'])) {
+			return false;
+		}
+
+		$scheme = strtolower($target['scheme'] ?? '');
+		if (!in_array($scheme, array('http', 'https'), true) || $scheme !== strtolower($shop['scheme'] ?? '')) {
+			return false;
+		}
+
+		return strtolower($target['host']) === strtolower($shop['host']) && ($target['port'] ?? null) === ($shop['port'] ?? null);
+	}
+
+	/**
+	 * Save a checked image file as the logo of the shop payments
+	 *
+	 * A new name on each save: the payment page shows the logo by its name, so browsers never keep the old one. The
+	 * previous logo is only removed once the new one is in place.
+	 *
+	 * @param  string $path     Image file
+	 * @param  string $mime     Image type, a key of LOGO_MIME_TYPES
+	 * @param  bool   $uploaded True for a file sent by the form ($_FILES)
+	 * @return string           Translation key of the error, empty on success
+	 */
+	private static function storeLogo(string $path, string $mime, bool $uploaded): string
+	{
+		global $conf, $db;
+
 		require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
 
 		$dir = $conf->mycompany->dir_output.'/logos/thumbs';
@@ -465,10 +568,12 @@ class PaymentPageDoliWPshop
 			return 'DoliWPshopPaymentLogoErrorUpload';
 		}
 
-		// A new name on each upload: the payment page shows the logo by its name, so browsers never keep the old one.
-		// The previous logo is only removed once the new one is in place.
 		$filename = self::LOGO_BASENAME.'_'.dol_now().'.'.self::LOGO_MIME_TYPES[$mime];
-		$result   = dol_move_uploaded_file($file['tmp_name'], $dir.'/'.$filename, 1, 0, $file['error']);
+		if ($uploaded) {
+			$result = dol_move_uploaded_file($path, $dir.'/'.$filename, 1, 0, 0);
+		} else {
+			$result = (dol_copy($path, $dir.'/'.$filename, '0', 1, 1) > 0) ? 1 : -1;
+		}
 		if ($result !== 1) {
 			return 'DoliWPshopPaymentLogoErrorUpload';
 		}
@@ -532,10 +637,13 @@ class PaymentPageDoliWPshop
 	}
 
 	/**
-	 * Colors suggested by the WPshop shop, to fill the settings form (never saved without the administrator)
+	 * Identity of the WPshop shop, to fill the settings form (never saved without the administrator)
 	 *
-	 * @return array<string, string>|null Valid colors found (keys of getSettingsDefinition()), null when the shop
-	 *                                    does not answer or is too old
+	 * Route wpshop/v2/payment-style of WPshop: name, logo and main color of the site. With a main color, the button
+	 * text takes white or near-black, whichever reads better on it.
+	 *
+	 * @return array{settings: array<string, string>, creditor: string, logo_url: string}|null Null when the shop
+	 *         does not answer or is too old. settings: valid values found (keys of getSettingsDefinition())
 	 */
 	public static function fetchShopStyle()
 	{
@@ -562,7 +670,23 @@ class PaymentPageDoliWPshop
 			}
 		}
 
-		return $values;
+		if (isset($values['primary']) && !isset($values['button_text'])) {
+			$light = '#ffffff';
+			$dark  = '#111827';
+			$values['button_text'] = (self::getContrastRatio($light, $values['primary']) >= self::getContrastRatio($dark, $values['primary'])) ? $light : $dark;
+		}
+
+		$creditor = isset($response['name']) && is_string($response['name']) ? trim(dol_string_nohtmltag($response['name'], 1)) : '';
+		$logo_url = '';
+		if (isset($response['logo']['url']) && is_string($response['logo']['url']) && self::isShopUrl($response['logo']['url'])) {
+			$logo_url = $response['logo']['url'];
+		}
+
+		return array(
+			'settings' => $values,
+			'creditor' => dol_trunc($creditor, self::CREDITOR_MAX_LENGTH, 'right', 'UTF-8', 1),
+			'logo_url' => $logo_url,
+		);
 	}
 
 	/**
