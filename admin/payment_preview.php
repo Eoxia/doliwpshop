@@ -36,7 +36,7 @@ require_once __DIR__.'/../class/paymentpage_doliwpshop.class.php';
 
 global $conf, $db, $langs, $mysoc, $user;
 
-$langs->loadLangs(array("main", "other", "dict", "bills", "companies", "errors", "paypal", "stripe", "doliwpshop@doliwpshop"));
+$langs->loadLangs(array("main", "other", "dict", "bills", "companies", "errors", "orders", "paypal", "stripe", "doliwpshop@doliwpshop"));
 
 // Access control
 if (! $user->admin) accessforbidden();
