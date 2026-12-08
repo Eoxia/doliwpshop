@@ -269,7 +269,8 @@ class PaymentPageDoliWPshop
 	 */
 	public static function getVersionHash(): string
 	{
-		return substr(md5(implode(',', self::getSettings()).'|'.self::getModuleVersion().'|'.getDolGlobalString('ONLINE_PAYMENT_LOGO_'.self::SUFFIX)), 0, 10);
+		// The date of this file changes the URL when the stylesheet code changes without a new module version
+		return substr(md5(implode(',', self::getSettings()).'|'.self::getModuleVersion().'|'.((string) @filemtime(__FILE__)).'|'.getDolGlobalString('ONLINE_PAYMENT_LOGO_'.self::SUFFIX)), 0, 10);
 	}
 
 	/**
