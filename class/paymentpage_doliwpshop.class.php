@@ -964,6 +964,97 @@ body.onlinepaymentbody #payment-form::after {
 	text-align: center;
 }
 
+/* Result pages (paymentok.php, paymentko.php): the messages are bare text in #dolpaymentdiv, split by <br>. The
+   block becomes a centered card: the header leaves the flow to stay at the top of the page, a round icon comes
+   before the texts, the return / retry link becomes a button. The card stays in normal flow: in a flex box, Chrome
+   gives each <br> a full line whatever its style, and hiding one would join the texts around it. */
+body.onlinepaymentbody #dolpaymentdiv {
+	display: block;
+	box-sizing: border-box;
+	width: calc(100% - 32px);
+	max-width: 480px;
+	margin: 128px auto 32px;
+	padding: 32px 28px;
+	background: var(--wps-pay-surface);
+	border: 1px solid var(--wps-pay-border);
+	border-radius: var(--wps-pay-radius);
+	box-shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 4px 16px rgba(16, 24, 40, .05);
+	color: var(--wps-pay-text);
+	text-align: center;
+	line-height: 1.5;
+}
+
+body.onlinepaymentbody #dolpaymentdiv > .backgreypublicpayment {
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	box-sizing: border-box;
+}
+
+/* Empty lines: the <br> before the texts (3 on paymentok, 2 on paymentko), around the Font Awesome icon and before
+   the link. The single <br> between two texts is kept. */
+body.onlinepaymentbody #dolpaymentdiv > .backgreypublicpayment + br,
+body.onlinepaymentbody #dolpaymentdiv > .backgreypublicpayment + br + br,
+body.onlinepaymentbody #dolpaymentdiv:has(> center) > .backgreypublicpayment + br + br + br,
+body.onlinepaymentbody #dolpaymentdiv > br:has(+ center),
+body.onlinepaymentbody #dolpaymentdiv > br:has(+ a),
+body.onlinepaymentbody #dolpaymentdiv > center,
+body.onlinepaymentbody #dolpaymentdiv > .backimagepublicpayment {
+	display: none;
+}
+
+/* Icon before the texts: success when paymentok.php shows its check icon, failure otherwise */
+body.onlinepaymentbody #dolpaymentdiv::before {
+	content: "\\00d7";
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 64px;
+	height: 64px;
+	margin: 0 auto 16px;
+	border-radius: 50%;
+	background: #fdecec;
+	color: #b42318;
+	font-size: 40px;
+	line-height: 1;
+}
+
+body.onlinepaymentbody #dolpaymentdiv:has(> center)::before {
+	content: "\\2713";
+	background: #e7f6ec;
+	color: #15803d;
+	font-size: 32px;
+	font-weight: 700;
+}
+
+/* Return to the shop / try again: button */
+body.onlinepaymentbody #dolpaymentdiv > a {
+	display: inline-block;
+	margin-top: 20px;
+	padding: 12px 24px;
+	background: var(--wps-pay-primary);
+	color: var(--wps-pay-button-text) !important;
+	border-radius: var(--wps-pay-radius);
+	font-weight: 600;
+	text-decoration: none !important;
+	transition: filter .15s ease;
+}
+
+body.onlinepaymentbody #dolpaymentdiv > a:hover {
+	filter: brightness(.93);
+}
+
+body.onlinepaymentbody #dolpaymentdiv > a:focus-visible {
+	outline: none;
+	box-shadow: 0 0 0 4px var(--wps-pay-focus);
+}
+
+body.onlinepaymentbody #dolpaymentdiv > .warning {
+	margin-top: 16px;
+	text-align: left;
+}
+
 /* Footer */
 body.onlinepaymentbody footer {
 	color: var(--wps-pay-muted);
