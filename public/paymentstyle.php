@@ -72,6 +72,8 @@ if (!$res) {
 
 require_once __DIR__.'/../class/paymentpage_doliwpshop.class.php';
 
+global $langs;
+
 // The payment pages add "?lang=xx_XX" to the URL, which ends with the empty parameter "l" (see getStylesheetUrl())
 if (preg_match('/lang=([a-z]{2}_[A-Z]{2})/', (string) GETPOST('l', 'alphanohtml'), $reg)) {
 	$langs->setDefaultLang($reg[1]);

@@ -544,7 +544,8 @@ class PaymentPageDoliWPshop
 		curl_setopt($ch, CURLOPT_TIMEOUT, 15);
 		curl_setopt($ch, CURLOPT_MAXFILESIZE, self::LOGO_MAX_SIZE);
 		curl_setopt($ch, CURLOPT_NOPROGRESS, false);
-		curl_setopt($ch, CURLOPT_XFERINFOFUNCTION, function ($resource, $dltotal, $dlnow) {
+		// CURLOPT_XFERINFOFUNCTION (PHP 8.2+) replaces CURLOPT_PROGRESSFUNCTION, same callback
+		curl_setopt($ch, defined('CURLOPT_XFERINFOFUNCTION') ? constant('CURLOPT_XFERINFOFUNCTION') : CURLOPT_PROGRESSFUNCTION, function ($resource, $dltotal, $dlnow) {
 			return ($dlnow > self::LOGO_MAX_SIZE) ? 1 : 0; // Non-zero stops the download
 		});
 		$ok   = curl_exec($ch);

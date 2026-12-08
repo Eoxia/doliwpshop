@@ -32,7 +32,7 @@ require_once DOL_DOCUMENT_ROOT . "/core/lib/ajax.lib.php";
 require_once __DIR__.'/../lib/doliwpshop.lib.php';
 require_once __DIR__.'/../class/paymentpage_doliwpshop.class.php';
 
-global $conf, $db, $langs, $user;
+global $conf, $db, $langs, $mysoc, $user;
 
 // Translations
 $langs->loadLangs(array("admin", "doliwpshop@doliwpshop"));
