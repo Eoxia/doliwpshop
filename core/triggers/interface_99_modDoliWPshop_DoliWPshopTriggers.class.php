@@ -92,6 +92,10 @@ class InterfaceDoliWPshopTriggers extends DolibarrTriggers
 	{
 		if (empty($conf->doliwpshop->enabled)) return 0; // If module is not enabled, we do nothing
 
+		// Order paid, shipped, closed or canceled: WPshop is told at the end of the request (customer emails).
+		require_once __DIR__ . '/../../class/ordernotifier_doliwpshop.class.php';
+		OrderNotifierDoliWPshop::queue($action, $object);
+
 		// Data and type of action are stored into $object and $action
 
 		switch ($action) {
