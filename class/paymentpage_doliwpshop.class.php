@@ -239,12 +239,57 @@ class PaymentPageDoliWPshop
 
 		$conf->global->ONLINE_PAYMENT_CSS_URL = self::getStylesheetUrl();
 
+		// Return link after a successful payment: the account page of the shop, where the customer finds the order
+		$message = self::getAccountLinkHtml();
+		if ($message !== '') {
+			$conf->global->ONLINE_PAYMENT_MESSAGE_OK = $message;
+		}
+
 		// Dolibarr allows any site to frame its payment pages (XFRAMEOPTIONS_ALLOWALL, for its website module). The
 		// shop payments are never framed: forbid it to stop clickjacking. A CSP forced by the Dolibarr settings
 		// (MAIN_SECURITY_FORCECSP) is sent later and replaces this header.
 		if (!headers_sent()) {
 			header("Content-Security-Policy: frame-ancestors 'self'");
 		}
+	}
+
+	/**
+	 * Address of the account page of the shop
+	 *
+	 * A fixed address that WPshop redirects to the current permalink of the account page chosen in its settings, so
+	 * the link stays right when the page or its slug changes.
+	 *
+	 * @return string Empty when the shop URL is not set or not http(s)
+	 */
+	public static function getAccountUrl(): string
+	{
+		$base  = trim(getDolGlobalString('WPSHOP_URL_WORDPRESS'));
+		$parts = parse_url($base);
+		if (!is_array($parts) || empty($parts['host']) || !in_array(strtolower($parts['scheme'] ?? ''), array('http', 'https'), true)) {
+			return '';
+		}
+
+		$base = preg_replace('/[?#].*$/', '', $base);
+
+		return rtrim($base, '/').'/?wps_page=my-account';
+	}
+
+	/**
+	 * Return link shown after a successful payment (ONLINE_PAYMENT_MESSAGE_OK)
+	 *
+	 * @return string HTML, empty when the shop URL is not set
+	 */
+	public static function getAccountLinkHtml(): string
+	{
+		global $langs;
+
+		$url = self::getAccountUrl();
+		if ($url === '' || !is_object($langs)) {
+			return '';
+		}
+		$langs->load('doliwpshop@doliwpshop');
+
+		return '<a href="'.dol_escape_htmltag($url).'">'.dol_escape_htmltag($langs->transnoentitiesnoconv('DoliWPshopPaymentBackToAccount')).'</a>';
 	}
 
 	/**
@@ -761,8 +806,9 @@ body.onlinepaymentbody #dolpaymentlogo {
 	height: auto;
 }
 
+/* "Powered by Dolibarr": unknown to the customers of the shop */
 body.onlinepaymentbody .poweredbypublicpayment {
-	opacity: .5;
+	display: none;
 }
 
 /* Main column */

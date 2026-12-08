@@ -29,6 +29,7 @@ if (! $res) {
 require_once DOL_DOCUMENT_ROOT . "/core/lib/admin.lib.php";
 require_once '../lib/doliwpshop.lib.php';
 require_once '../lib/api_doliwpshop.class.php';
+require_once __DIR__.'/../class/paymentpage_doliwpshop.class.php';
 
 // Translations
 $langs->loadLangs(array("admin", "doliwpshop@doliwpshop"));
@@ -70,7 +71,8 @@ if (($action == 'update' && !GETPOST("cancel", 'alpha')) || ($action == 'updatee
 	$WPSHOP_URL_WORDPRESS = GETPOST('WPSHOP_URL_WORDPRESS','alpha');
 	$data_archive_on_deletion = GETPOST('data_archive_on_deletion','alpha');
 
-	$link = '<a href="'.$WPSHOP_URL_WORDPRESS.'">'.$langs->trans("PaymentMessage").'</a>';
+	// Return link after an online payment: the account page of the shop
+	$link = PaymentPageDoliWPshop::getAccountLinkHtml();
 
 	dolibarr_set_const($db, "ONLINE_PAYMENT_MESSAGE_OK", $link, 'integer', 0, '', $conf->entity);
 

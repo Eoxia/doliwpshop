@@ -152,3 +152,4 @@ DoliWPshopPaymentPreviewDisabled = Activez le style de la boutique pour le prév
 DoliWPshopPaymentPreviewBanner = Aperçu de la page de paiement de la boutique, sur une commande fictive : rien ne peut être payé ici.
 DoliWPshopPaymentPreviewCustomer = Client exemple
 DoliWPshopPaymentSecureNotice = Paiement sécurisé : vos coordonnées bancaires sont chiffrées et transmises directement à notre prestataire de paiement.
+DoliWPshopPaymentBackToAccount = Accéder à mon compte
