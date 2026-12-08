@@ -67,6 +67,7 @@ class modDoliWPshop extends DolibarrModules {
 				'thirdpartycard',
 				'categorycard',
 				'producttranslationcard',
+				'newpayment', // Public payment pages: style of the shop payments (see PaymentPageDoliWPshop)
 			)
 		);
 

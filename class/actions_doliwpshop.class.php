@@ -25,6 +25,7 @@ dol_include_once('/doliwpshop/lib/api_doliwpshop.class.php');
 dol_include_once('/doliwpshop/class/product_doliwpshop.class.php');
 dol_include_once('/doliwpshop/class/thirdparty_doliwpshop.class.php');
 dol_include_once('/doliwpshop/class/category_doliwpshop.class.php');
+dol_include_once('/doliwpshop/class/paymentpage_doliwpshop.class.php');
 
 /**
  * Class ActionsDoliWPshop
@@ -44,6 +45,10 @@ class ActionsDoliWPshop
     public function __construct($db)
     {
         $this->db = $db;
+
+        // Public payment pages (context newpayment): their only hooks run after the page header, so the shop style
+        // is set when the hooks are loaded. Does nothing on the other pages and payments.
+        PaymentPageDoliWPshop::applyOnPaymentPage();
     }
 
 	/**

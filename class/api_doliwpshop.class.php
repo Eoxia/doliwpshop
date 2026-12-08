@@ -32,6 +32,7 @@ require_once DOL_DOCUMENT_ROOT.'/categories/class/api_categories.class.php';
 require_once DOL_DOCUMENT_ROOT.'/societe/class/api_contacts.class.php';
 require_once DOL_DOCUMENT_ROOT.'/commande/class/api_orders.class.php';
 require_once DOL_DOCUMENT_ROOT.'/comm/propal/class/api_proposals.class.php';
+require_once __DIR__.'/paymentpage_doliwpshop.class.php';
 
 /**
  * \file     htdocs/custom/doliwpshop/class/api_doliwpshop.class.php
@@ -215,15 +216,39 @@ class DoliWPshop extends DolibarrApi
 			throw new RestException(401, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
 		}
 
+		$url = '';
+
 		$useonlinepayment = (!empty($conf->paypal->enabled) || !empty($conf->stripe->enabled) || !empty($conf->paybox->enabled));
 		if (!empty($conf->global->ORDER_HIDE_ONLINE_PAYMENT_ON_ORDER)) $useonlinepayment = 0;
 		if ($this->order->statut != Commande::STATUS_DRAFT && $useonlinepayment)
 		{
 			require_once DOL_DOCUMENT_ROOT.'/core/lib/payments.lib.php';
 			$url = getOnlinePaymentUrl(0, 'order',  $this->order->ref);
+
+			// Payments of the shop: suffix=wpshop gives them the shop style (only when it is turned on)
+			$url = PaymentPageDoliWPshop::addSuffixToUrl($url);
 		}
 
 		return $url;
+	}
+
+	/**
+	 * State of the payment page of the shop
+	 *
+	 * Read by WPshop to show it in its settings: shop style turned on or not, links to preview it and to change it
+	 * in Dolibarr, and the security of the payment links (PAYMENT_SECURITY_TOKEN).
+	 *
+	 * @return array
+	 *
+	 * @url GET /getPaymentPageStatus
+	 */
+	public function getPaymentPageStatus() {
+		// Tells whether the payment links are protected: only for the users of the module (the WPshop API user)
+		if (empty(DolibarrApiAccess::$user->rights->doliwpshop->read)) {
+			throw new RestException(403, 'Access not allowed for login '.DolibarrApiAccess::$user->login);
+		}
+
+		return PaymentPageDoliWPshop::getStatus();
 	}
 
 	/**
