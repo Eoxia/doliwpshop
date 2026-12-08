@@ -465,15 +465,16 @@ class PaymentPageDoliWPshop
 			return 'DoliWPshopPaymentLogoErrorUpload';
 		}
 
-		self::deleteLogoFiles();
-
-		$filename = self::LOGO_BASENAME.'.'.self::LOGO_MIME_TYPES[$mime];
+		// A new name on each upload: the payment page shows the logo by its name, so browsers never keep the old one.
+		// The previous logo is only removed once the new one is in place.
+		$filename = self::LOGO_BASENAME.'_'.dol_now().'.'.self::LOGO_MIME_TYPES[$mime];
 		$result   = dol_move_uploaded_file($file['tmp_name'], $dir.'/'.$filename, 1, 0, $file['error']);
 		if ($result !== 1) {
 			return 'DoliWPshopPaymentLogoErrorUpload';
 		}
 
 		dolibarr_set_const($db, 'ONLINE_PAYMENT_LOGO_'.self::SUFFIX, $filename, 'chaine', 0, '', $conf->entity);
+		self::deleteLogoFiles($filename);
 
 		return '';
 	}
@@ -492,20 +493,21 @@ class PaymentPageDoliWPshop
 	}
 
 	/**
-	 * Delete the logo files of every accepted format
+	 * Delete the logo files of the shop payments
 	 *
+	 * @param  string $keep Name of a file to keep (the logo just saved)
 	 * @return void
 	 */
-	private static function deleteLogoFiles()
+	private static function deleteLogoFiles(string $keep = '')
 	{
 		global $conf;
 
 		require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
 
-		foreach (self::LOGO_MIME_TYPES as $extension) {
-			$path = $conf->mycompany->dir_output.'/logos/thumbs/'.self::LOGO_BASENAME.'.'.$extension;
-			if (dol_is_file($path)) {
-				dol_delete_file($path, 0, 0, 0, null, false, 0);
+		$dir = $conf->mycompany->dir_output.'/logos/thumbs';
+		foreach (dol_dir_list($dir, 'files', 0, '^'.preg_quote(self::LOGO_BASENAME, '/').'(_\d+)?\.('.implode('|', self::LOGO_MIME_TYPES).')$') as $logofile) {
+			if ($logofile['name'] !== $keep) {
+				dol_delete_file($logofile['fullname'], 0, 0, 0, null, false, 0);
 			}
 		}
 	}
@@ -824,8 +826,9 @@ body.onlinepaymentbody #card-errors {
 	margin-top: 4px;
 }
 
-/* Secure payment notice: under the payment buttons, or under the card form once it is shown */
-body.onlinepaymentbody:not(:has(#payment-form)) #dolpaymentform::after,
+/* Secure payment notice: under the payment buttons, or under the card form once it is shown. Not shown when there
+   is nothing to pay (order already paid) */
+body.onlinepaymentbody:not(:has(#payment-form)) #dolpaymentform:has(.buttonpayment)::after,
 body.onlinepaymentbody #payment-form::after {
 	content: "{$secure}";
 	display: block;
